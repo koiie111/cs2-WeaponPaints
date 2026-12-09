@@ -31,6 +31,25 @@ try {
  service.Snapshot=original with {Models=[original.Models[0],original.Models[0]]};Check(HudCustomBridge.Snapshot("weapon_ak47",7)==null,"duplicate model ID denied");
  service.Snapshot=original;var definitions=new Dictionary<string,int>{{"weapon_ak47",7}};var all=HudCustomBridge.CaptureAll(definitions)!;
  Check(all.Weapons.Count==1 && all.Products.Count==2,"prefetch includes configured and nonprecached models");
+ service.Snapshot=original with {Models=original.Models.Add(
+     new HudModel("weapon_knife","knife_midas","Midas","models/midas.vmdl",true,true))};
+ var knifeDefinitions=new Dictionary<string,int>{{"weapon_knife",42},{"weapon_knife_t",59},{"weapon_bayonet",500},{"weapon_knife_karambit",507}};
+ foreach(var includeFinishes in new[]{false,true}) {
+  var catalog=HudCustomBridge.CaptureAll(knifeDefinitions,includeFinishes)!;
+  Check(catalog.Products.Count(product=>product.Id=="knife_midas")==1,"shared knife product is loaded once");
+  foreach(var (weapon,definition) in knifeDefinitions)
+   Check(catalog.Weapons[weapon].Models["knife_midas"].Definition==definition,"shared model is available for each knife base");
+ }
+ foreach(var model in new[]{"knife_midas","knife_wolfeyes","advent_2026_knife_blue","advent_2026_knife_red"}) {
+  service.Selection=new(true,true,model);
+  Check(HudCustomBridge.ControlsKnifeBase(1,owner.SteamId,owner.Controller,2),$"{model} controls its knife base");
+ }
+ foreach(var choice in new HudEffectiveSelection[]{new(false,true,"knife_midas"),new(true,true,""),new(true,true,"legacy_knife")}) {
+  service.Selection=choice;
+  Check(!HudCustomBridge.ControlsKnifeBase(1,owner.SteamId,owner.Controller,2),"ordinary and unresolved choices keep their WeaponPaints base");
+ }
+ service.Selection=new(true,true,"precached");
+ service.Snapshot=original;
  HudCustomRefreshOutcome? callback=null;HudCustomBridge.Refresh(state,owner,3,"precached",v=>callback=v);Check(callback==null && service.Pending!=null,"refresh queued");
  service.Complete(HudRefreshResult.Reconciled);Check(callback==HudCustomRefreshOutcome.Reconciled,"reconciled same snapshot");
  foreach(var changed in new[]{original with {ServerId=34},original with {DatabaseName="other"},original with {DatabaseServerUuid="22222222-2222-2222-2222-222222222222"},original with {Models=[original.Models[0] with {Name="changed"},original.Models[1]]},original with {Models=[original.Models[0] with {Precached=false},original.Models[1]]}}) {
@@ -64,7 +83,8 @@ sealed class Fake : IHudBridge {
  public Action<HudRefreshResult>? Pending;
  public Queue<HudSnapshot> Snapshots=new();
  public HudSnapshot GetSnapshot()=>Snapshots.TryDequeue(out var next)?next:Snapshot;
- public HudEffectiveSelection GetEffectiveSelection(HudSelectionRequest request)=>new(true,true,"precached");
+ public HudEffectiveSelection Selection=new(true,true,"precached");
+ public HudEffectiveSelection GetEffectiveSelection(HudSelectionRequest request)=>Selection;
  public void RequestRefresh(HudRefreshRequest request,Action<HudRefreshResult> completed)=>Pending=completed;
  public void Complete(HudRefreshResult result){var callback=Pending ?? throw new InvalidOperationException("No callback");Pending=null;callback(result);}
 }

@@ -304,7 +304,7 @@ namespace WeaponPaints
 			// if (!IsWindows) return HookResult.Continue;
 			var player = @event.Userid;
 			if (player == null || !player.IsValid || player.IsBot) return HookResult.Continue;
-			if (!@event.Item.Contains("knife")) return HookResult.Continue;
+			if (!@event.Item.Contains("knife") || CustomWeaponsControlsKnifeBase(player)) return HookResult.Continue;
             // GiveNamedItem during a managed refresh already paints the replacement.
             // Do not enter the legacy single-knife re-give workaround recursively.
             if (_weaponRefreshes.ContainsKey(player.Slot)) return HookResult.Continue;

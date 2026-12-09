@@ -31,6 +31,14 @@ internal static class HudCustomBridge
         weapon is "weapon_bayonet" or "weapon_knife_t" || weapon.StartsWith("weapon_knife_", StringComparison.Ordinal)
             ? "weapon_knife" : weapon;
 
+    internal static bool ControlsKnifeBase(int slot, ulong steamId, uint controller, int team)
+    {
+        if (team is not (2 or 3) || Get() is not HudBridgeRegistry bridge) return false;
+        var selection = bridge.GetEffectiveSelection(new HudSelectionRequest(slot, steamId, controller, team, "weapon_knife"));
+        return selection is { Known: true, Supported: true, Model: "knife_midas" or "knife_wolfeyes"
+            or "advent_2026_knife_blue" or "advent_2026_knife_red" };
+    }
+
     // A missing provider, stale owner, pending write, or unavailable access is unknown.
     internal static (bool Known, bool Supported, string? Model) Effective(HudViewerStamp owner, int team, string weapon)
     {
@@ -54,18 +62,24 @@ internal static class HudCustomBridge
             || string.IsNullOrEmpty(snapshot.DatabaseName)) return null;
         var identity = new HudDatabaseIdentity(uuid.ToString("D"), snapshot.DatabaseName);
         var states = new Dictionary<string, HudCustomState>(StringComparer.Ordinal);
-        foreach (var weapon in (finishes ? snapshot.Models.Select(model => model.Weapon).Concat(definitions.Keys) : snapshot.Models.Select(model => model.Weapon)).Distinct(StringComparer.Ordinal))
+        foreach (var (weapon, definition) in definitions)
         {
-            if (!definitions.TryGetValue(weapon, out var definition)) continue;
+            if (!finishes && !snapshot.Models.Any(model => model.Weapon == CustomWeapon(weapon))) continue;
             var state = BuildSnapshot(bridge, snapshot, generation, weapon, definition, finishes);
             if (state == null || state.Database != identity || state.ServerId != (int)snapshot.ServerId) return null;
             if (state.AllModels.Count != 0) states.Add(weapon, state);
         }
-        var specs = states.Values.SelectMany(state => state.AllModels.Values.Select(model =>
-            new HudCustomProductSpec(model.Key, state.Names[model.Key], model.Private, model.FinishPaint != null))).ToArray();
-        if (specs.Select(spec => spec.Id).Distinct(StringComparer.Ordinal).Count() != specs.Length) return null;
+        // The same CustomWeapons product can appear under several knife bases.
+        // Keep their individual HUD states and load the shared product once.
+        var products = new Dictionary<string, HudCustomProductSpec>(StringComparer.Ordinal);
+        foreach (var state in states.Values)
+        foreach (var model in state.AllModels.Values)
+        {
+            var spec = new HudCustomProductSpec(model.Key, state.Names[model.Key], model.Private, model.FinishPaint != null);
+            if (!products.TryAdd(spec.Id, spec) && products[spec.Id] != spec) return null;
+        }
         if (generation != HudBridgeRegistry.Instance.Generation) return null;
-        return new HudCustomPrefetch(identity, (int)snapshot.ServerId, generation, states.ToFrozenDictionary(StringComparer.Ordinal), Array.AsReadOnly(specs));
+        return new HudCustomPrefetch(identity, (int)snapshot.ServerId, generation, states.ToFrozenDictionary(StringComparer.Ordinal), Array.AsReadOnly(products.Values.ToArray()));
     }
 
     internal static HudCustomState? Snapshot(string weapon, int definition, bool finishes = false)

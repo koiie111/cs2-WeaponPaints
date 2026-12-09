@@ -15,10 +15,11 @@ namespace WeaponPaints
 		private void GivePlayerWeaponSkin(CCSPlayerController player, CBasePlayerWeapon weapon)
 		{
 			if (!Config.Additional.SkinEnabled) return;
-			if (!GPlayerWeaponsInfo.TryGetValue(player.Slot, out _)) { RestoreNativeWeapon(player, weapon); return; }
-			
+
 			var designerName = weapon.DesignerName ?? "";
 			bool isKnife = designerName.Contains("knife") || designerName.Contains("bayonet");
+			if (isKnife && CustomWeaponsControlsKnifeBase(player)) return;
+			if (!GPlayerWeaponsInfo.TryGetValue(player.Slot, out _)) { RestoreNativeWeapon(player, weapon); return; }
 			
             if (PlayerDataLoading.ContainsKey(player.Slot)) return;
             var nativeDefinition = (int)weapon.AttributeManager.Item.ItemDefinitionIndex;
@@ -316,6 +317,13 @@ namespace WeaponPaints
         }
 
 		private static int GetRandomPaint(int defindex) => Catalog.RandomPaint(defindex);
+
+		private static bool CustomWeaponsControlsKnifeBase(CCSPlayerController player)
+		{
+			try { return Hud.HudCustomBridge.ControlsKnifeBase(player.Slot, player.SteamID, player.EntityHandle.Raw, player.TeamNum); }
+			catch (System.IO.FileNotFoundException) { return false; }
+			catch (System.IO.FileLoadException) { return false; }
+		}
 
 		//xstage idea on css discord
 		public static void SubclassChange(CBasePlayerWeapon weapon, ushort itemD)

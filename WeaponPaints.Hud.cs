@@ -591,9 +591,11 @@ public partial class WeaponPaints
             session.CustomTab = false; session.CustomChoice = null;
             HandleHudIntent(session, session.Browser.OpenSection(navSection)); return;
         }
-        if (button == "tab_custom" && session.Browser.Level == HudBrowserLevel.Finishes && session.Selected is { WeaponName: { } weapon, Definition: int definition })
+        if (button == "tab_custom" && session.Browser.Level == HudBrowserLevel.Finishes && session.Selected is { Definition: int definition } item)
         {
             if (Config.PanoramaHud.CustomWeaponsIntegration != "required") return;
+            var weapon = HudSkinWeapon(item);
+            if (weapon.Length == 0) return;
             try { session.Custom = HudCustomBridge.Snapshot(weapon, definition, Config.PanoramaHud.CustomFinishesEnabled); }
             catch (Exception error) { Logger.LogWarning(error, "Unable to browse CustomWeapons models"); session.Custom = null; }
             if (session.Custom is not { AllModels.Count: > 0 })
@@ -1429,6 +1431,13 @@ public partial class WeaponPaints
         }, token);
     }
 
+    private static string HudSkinWeapon(HudCatalogItem item) => item.Category switch
+    {
+        "gloves" => "",
+        "knives" when item.Definition is 42 or 59 => "weapon_knife",
+        _ => item.WeaponName ?? ""
+    };
+
     private void LoadHudSkin(HudControllerSession session)
     {
         if (_hudCoordinator?.IsLive(session.Native) != true || session.Selected is not { } item
@@ -1438,8 +1447,7 @@ public partial class WeaponPaints
         {
             "knives" => HudEquipmentKind.Knife, "gloves" => HudEquipmentKind.Glove, _ => HudEquipmentKind.None
         };
-        var weapon = equipmentKind == HudEquipmentKind.Glove ? ""
-            : item.WeaponName ?? (equipmentKind == HudEquipmentKind.Knife && definition is 42 or 59 ? "weapon_knife" : "");
+        var weapon = HudSkinWeapon(item);
         if (weapon.Length == 0 && equipmentKind != HudEquipmentKind.Glove) return;
         HudCustomState? custom = null;
         var mode = Config.PanoramaHud.CustomWeaponsIntegration;
