@@ -765,6 +765,7 @@ public partial class WeaponPaints
         {
             var definitions = WeaponDefindex.GroupBy(pair => pair.Value, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => group.First().Key, StringComparer.Ordinal);
+            definitions.TryAdd("weapon_knife", 42);
             captured = HudCustomBridge.CaptureAll(definitions, Config.PanoramaHud.CustomFinishesEnabled);
         }
         catch (Exception error) { Logger.LogWarning(error, "CustomWeapons product prefetch unavailable"); return; }
@@ -1455,7 +1456,7 @@ public partial class WeaponPaints
         var teams = session.Browser.Team == 0 ? new[] { 2, 3 } : [session.Browser.Team];
         var defaultKnife = equipmentKind == HudEquipmentKind.Knife && item.Base && definition is 42 or 59;
         var defaultGlove = equipmentKind == HudEquipmentKind.Glove && item.Base && definition is 5028 or 5029;
-        if (defaultKnife && (custom?.Supported == true || _hudCatalog == null || teams.Any(team =>
+        if (defaultKnife && (_hudCatalog == null || teams.Any(team =>
         {
             var candidate = _hudCatalog.FindBase("knives", team == 2 ? 59 : 42);
             return candidate?.Capabilities?.TryLimits(out var other) != true || other != limits;

@@ -90,7 +90,7 @@ internal sealed class HudSkinStore(Func<Task<MySqlConnection>> connect, OrderedO
         if (key.CustomSupported)
         {
             var entry = await connection.QueryFirstOrDefaultAsync(new CommandDefinition("SELECT model,revision,weapon_team FROM cw_site_selections WHERE steamid64=@steam AND weapon_team IN (0,@team) AND weapon=@weapon ORDER BY weapon_team DESC LIMIT 1" + suffix,
-                new { steam = key.SteamId, team = key.Team, weapon = key.Weapon }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                new { steam = key.SteamId, team = key.Team, weapon = CustomWeapon(key) }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
             if (entry is IDictionary<string, object> selection)
                 custom = new(Convert.ToString(selection["model"], CultureInfo.InvariantCulture) ?? "", Convert.ToInt64(selection["revision"], CultureInfo.InvariantCulture), Convert.ToInt32(selection["weapon_team"], CultureInfo.InvariantCulture));
         }
@@ -110,7 +110,7 @@ internal sealed class HudSkinStore(Func<Task<MySqlConnection>> connect, OrderedO
         var first = targets[0].Expected.Key;
         if (externalGuard != null && !externalGuard()) return HudApplyResult.CustomUnavailable;
         var defaultKnifePair = targets.Count == 2 && targets.All(target => target.Expected.Key.EquipmentKind == HudEquipmentKind.Knife
-            && target.Expected.Key.Weapon == "weapon_knife" && !target.Expected.Key.CustomSupported && target.Draft.CustomModel == null
+            && target.Expected.Key.Weapon == "weapon_knife"
             && target.Expected.Key.Definition == (target.Expected.Key.Team == 2 ? 59 : 42));
         var defaultGlovePair = targets.Count == 2 && targets.All(target => target.Expected.Key.EquipmentKind == HudEquipmentKind.Glove
             && target.Expected.Key.Weapon.Length == 0 && !target.Expected.Key.CustomSupported && target.Draft.CustomModel == null
@@ -131,7 +131,7 @@ internal sealed class HudSkinStore(Func<Task<MySqlConnection>> connect, OrderedO
             if (!target.PaintKnown && target.Draft.CustomModel == null && target.Draft.Paint != original.Paint) return HudApplyResult.Invalid;
             if (target.Draft.CustomModel is { } model)
             {
-                if (!first.CustomSupported || !customModels.TryGetValue(model, out var definition) || definition.Key != model || definition.Definition != first.Definition) return HudApplyResult.CustomUnavailable;
+                if (!first.CustomSupported || !customModels.TryGetValue(model, out var definition) || definition.Key != model || (definition.Definition != first.Definition && first.EquipmentKind != HudEquipmentKind.Knife)) return HudApplyResult.CustomUnavailable;
                 var before = original.Copy(); var after = target.Draft.Copy(); before.SelectCustom(null); after.SelectCustom(null);
                 if (!before.SameAppearance(after)) return HudApplyResult.Invalid;
                 plans.Add(null);
@@ -238,6 +238,8 @@ internal sealed class HudSkinStore(Func<Task<MySqlConnection>> connect, OrderedO
         return grants.Any();
     }
 
+    private static string CustomWeapon(HudSkinKey key) => key.EquipmentKind == HudEquipmentKind.Knife ? "weapon_knife" : key.Weapon;
+
     private static async Task<bool> WriteCustomSelectionAsync(MySqlConnection connection, MySqlTransaction transaction,
         HudStoredSkin current, string model, CancellationToken cancellationToken)
     {
@@ -246,7 +248,7 @@ internal sealed class HudSkinStore(Func<Task<MySqlConnection>> connect, OrderedO
         {
             var affected = await connection.ExecuteAsync(new CommandDefinition(
                 "UPDATE cw_site_selections SET model=@model,revision=revision+1 WHERE steamid64=@steam AND weapon_team=@team AND weapon=@weapon AND revision=@revision AND BINARY model=BINARY @oldModel",
-                new { steam=key.SteamId, team=key.Team, weapon=key.Weapon, model, revision=current.Custom.Revision, oldModel=current.Custom.Model },
+                new { steam=key.SteamId, team=key.Team, weapon=CustomWeapon(key), model, revision=current.Custom.Revision, oldModel=current.Custom.Model },
                 transaction, cancellationToken:cancellationToken)).ConfigureAwait(false);
             return affected == 1;
         }
@@ -257,7 +259,7 @@ internal sealed class HudSkinStore(Func<Task<MySqlConnection>> connect, OrderedO
         {
             await connection.ExecuteAsync(new CommandDefinition(
                 "INSERT INTO cw_site_selections (steamid64,weapon_team,weapon,model,revision) VALUES (@steam,@team,@weapon,@model,1)",
-                new { steam=key.SteamId, team=key.Team, weapon=key.Weapon, model }, transaction, cancellationToken:cancellationToken)).ConfigureAwait(false);
+                new { steam=key.SteamId, team=key.Team, weapon=CustomWeapon(key), model }, transaction, cancellationToken:cancellationToken)).ConfigureAwait(false);
             return true;
         }
         catch (MySqlException error) when (error.Number == 1062) { return false; }

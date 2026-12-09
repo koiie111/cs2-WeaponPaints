@@ -27,13 +27,17 @@ internal static class HudCustomBridge
             && generation == HudBridgeRegistry.Instance.Generation ? generation : null;
     }
 
+    private static string CustomWeapon(string weapon) =>
+        weapon is "weapon_bayonet" or "weapon_knife_t" || weapon.StartsWith("weapon_knife_", StringComparison.Ordinal)
+            ? "weapon_knife" : weapon;
+
     // A missing provider, stale owner, pending write, or unavailable access is unknown.
     internal static (bool Known, bool Supported, string? Model) Effective(HudViewerStamp owner, int team, string weapon)
     {
         var bridge = Get();
         if (!ReferenceEquals(bridge, HudBridgeRegistry.Instance)) return (false, false, null);
         var generation = HudBridgeRegistry.Instance.Generation;
-        var value = bridge!.GetEffectiveSelection(new HudSelectionRequest(owner.Slot, owner.SteamId, owner.Controller, team, weapon));
+        var value = bridge!.GetEffectiveSelection(new HudSelectionRequest(owner.Slot, owner.SteamId, owner.Controller, team, CustomWeapon(weapon)));
         return generation == HudBridgeRegistry.Instance.Generation ? (value.Known, value.Supported, value.Model) : (false, false, null);
     }
 
@@ -80,7 +84,8 @@ internal static class HudCustomBridge
         if (!snapshot.Loaded || !snapshot.MapReady || !snapshot.WebsiteEnabled || !snapshot.DatabaseReady
             || snapshot.ServerId is 0 or > int.MaxValue || !Guid.TryParseExact(snapshot.DatabaseServerUuid, "D", out var uuid)
             || string.IsNullOrEmpty(snapshot.DatabaseName)) return null;
-        var matching = snapshot.Models.Where(model => model.Weapon == weapon).ToArray();
+        var modelWeapon = CustomWeapon(weapon);
+        var matching = snapshot.Models.Where(model => model.Weapon == modelWeapon).ToArray();
         if (matching.Any(model => string.IsNullOrEmpty(model.Id))
             || matching.Select(model => model.Id).Distinct(StringComparer.Ordinal).Count() != matching.Length) return null;
         var models = matching.Where(model => model.Precached)
@@ -122,7 +127,7 @@ internal static class HudCustomBridge
         var initial = CheckState();
         if (initial != HudCustomRefreshOutcome.Reconciled) { callback(initial); return; }
         ((IHudBridge)state.Bridge).RequestRefresh(new HudRefreshRequest(owner.Slot, owner.SteamId, owner.Controller,
-            team, state.Weapon, expected), result =>
+            team, CustomWeapon(state.Weapon), expected), result =>
             {
                 if (result is HudRefreshResult.Error or HudRefreshResult.Superseded) { callback(HudCustomRefreshOutcome.Failed); return; }
                 var current = CheckState();
