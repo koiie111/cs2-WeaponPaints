@@ -159,6 +159,10 @@ public partial class WeaponPaints
             ShutdownHud();
             return;
         }
+#if FOURILL_UI
+        _unifiedLease = FourIll.UI.Contracts.Ui.RegisterWardrobe(OpenUnifiedCatalogue, EditUnifiedDraft,
+            Config.PanoramaHud.CollectionsEnabled);
+#endif
         AddCommand("css_whud", "Open WeaponPaints HUD", (player, _) => OpenHud(player));
         AddCommand("wp_hud_diag", "HUD diagnostics (server console)", (player, command) =>
         {
@@ -335,6 +339,10 @@ public partial class WeaponPaints
 
     private void ShutdownHud()
     {
+#if FOURILL_UI
+        _unifiedLease?.Dispose();
+        _unifiedLease = null;
+#endif
         _hudLifetime?.Cancel();
         ResetHud();
         _hudLifetime?.Dispose();
@@ -1110,7 +1118,7 @@ public partial class WeaponPaints
         else { session.Editing = false; RenderHud(session); }
     }
 
-    private void HandleHudIntent(HudControllerSession session, HudBrowserIntent intent)
+    private void HandleHudIntent(HudControllerSession session, HudBrowserIntent intent, Action? afterQuery = null)
     {
         if (_hudCoordinator == null || !_hudCoordinator.IsLive(session.Native)) return;
         if (intent.Kind == HudBrowserIntentKind.NeedsQuery && intent.Query is { } query && _hudCatalog is { } catalog)
@@ -1142,6 +1150,7 @@ public partial class WeaponPaints
                                 }
                             }
                             else if (!session.ResumeEditor) ReconcileHudPreview(session);
+                            if (afterQuery != null) { afterQuery(); return; }
                             if (session.Browser.CurrentPage?.Count == 0 && session.Browser.Search.Length != 0)
                                 session.Message = new HudModalView("Ничего не найдено", "Измените поисковый запрос.", ["Понятно"]);
                             if (!session.ResumeEditor && session.Browser.Level == HudBrowserLevel.Cosmetics
@@ -1438,7 +1447,7 @@ public partial class WeaponPaints
         _ => item.WeaponName ?? ""
     };
 
-    private void LoadHudSkin(HudControllerSession session)
+    private void LoadHudSkin(HudControllerSession session, HudSkinDraft? imported = null)
     {
         if (_hudCoordinator?.IsLive(session.Native) != true || session.Selected is not { } item
             || item.Definition is not int definition
@@ -1490,6 +1499,7 @@ public partial class WeaponPaints
                 var snapshotsArray = snapshots.ToArray();
                 var draftsArray = snapshotsArray.Select(snapshot =>
                 {
+                    if (imported != null) return imported.Copy();
                     var native = choice == null && (defaultKnife || defaultGlove || equipmentKind == HudEquipmentKind.None && (item.Kit ?? 0) == 0);
                     var draft = native ? new HudSkinDraft { Wear = 0.000001f } : HudSkinCodec.Decode(snapshot).Draft;
                     draft.SelectCustom(selectedFinish == null ? choice : null);
@@ -1638,6 +1648,12 @@ public partial class WeaponPaints
                     var player = Utilities.GetPlayerFromSlot(session.Native.Owner.Slot);
                     if (result == HudApplyResult.Saved)
                     {
+#if FOURILL_UI_LAN_QA
+                        Console.WriteLine("S02 wp store saved");
+                        session.Message = new HudModalView("Черновик сохранён", "Локальная база · без экипировки", ["Понятно"]);
+                        session.FinishAfterMessage = true;
+                        RenderHud(session);
+#else
                         _hudUnconfirmedSlots.Mark(session.Native.Owner.SteamId, cosmetic: false);
                         session.RetryRefresh = custom?.Supported == true
                             ? () => ReconcileHudCustom(session, custom, refreshTargets)
@@ -1645,6 +1661,7 @@ public partial class WeaponPaints
                         if (player == null) { ShowHudSavedOutcome(session, HudRefreshOutcome.Deferred); return; }
                         if (custom?.Supported == true) { ReconcileHudCustom(session, custom, refreshTargets); return; }
                         StartHudRefresh(session);
+#endif
                         return;
                     }
                     else

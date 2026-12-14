@@ -64,6 +64,15 @@ internal sealed class HudBrowser
         if (_context.Level != HudBrowserLevel.Home || definitions.Count is < 1 or > 64 || definitions.Any(d => d is < 1 or > 65535)) return NoOp();
         return Push(new(HudBrowserLevel.Models, HudSection.Weapons, "weapons", null, definitions.Order().ToArray(), true, "", _context.Team, 0, HudPickerKind.None));
     }
+#if FOURILL_UI
+    internal HudBrowserIntent FindUnifiedItem(HudSection section, HudCatalogItem item)
+    {
+        var finish = section is HudSection.Weapons or HudSection.Knives or HudSection.Gloves;
+        return Push(new(finish ? HudBrowserLevel.Finishes : HudBrowserLevel.Cosmetics,
+            section, item.Category, finish ? item.Definition : null, null, false,
+            item.Base ? "" : item.Name, _context.Team, 0, HudPickerKind.None));
+    }
+#endif
     internal HudBrowserIntent OpenSection(HudSection section)
     {
         if (!Enum.IsDefined(section)) return NoOp();

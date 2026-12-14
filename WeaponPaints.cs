@@ -34,6 +34,13 @@ public partial class WeaponPaints : BasePlugin, IPluginConfig<WeaponPaintsConfig
 	public override void Load(bool hotReload)
 	{
 		Instance = this;
+#if FOURILL_UI_LAN_QA
+        // LAN editor contains only the HUD and its database. No game equipment access.
+        if (Environment.GetEnvironmentVariable("FOURILL_UI_WARDROBE_TEST") != "1" ||
+            Config.DatabaseHost != "127.0.0.1" || Config.DatabasePort != 18855 || Config.DatabaseName != "ui03_wardrobe")
+            throw new InvalidOperationException("Temporary wardrobe database required");
+        Interlocked.Increment(ref DataGeneration);
+#else
         RegisterGraffiti();
         foreach (var field in new[] { "m_AttributeManager", "m_nFallbackPaintKit", "m_nFallbackSeed", "m_flFallbackWear" })
             if (Schema.GetSchemaOffset(nameof(CEconEntity), field) <= 0)
@@ -108,22 +115,28 @@ public partial class WeaponPaints : BasePlugin, IPluginConfig<WeaponPaintsConfig
 			}
 		}
 
+#endif
 		Utility.LoadSkinsFromFile(ModuleDirectory + $"/data/skins_{_config.SkinsLanguage}.json", Logger);
 		Utility.LoadGlovesFromFile(ModuleDirectory + $"/data/gloves_{_config.SkinsLanguage}.json", Logger);
 		Utility.LoadAgentsFromFile(ModuleDirectory + $"/data/agents_{_config.SkinsLanguage}.json", Logger);
 		Utility.LoadMusicFromFile(ModuleDirectory + $"/data/music_{_config.SkinsLanguage}.json", Logger);
 		Utility.LoadPinsFromFile(ModuleDirectory + $"/data/collectibles_{_config.SkinsLanguage}.json", Logger);
 
+#if !FOURILL_UI_LAN_QA
 		RegisterListeners();
+#endif
 		InitializeHud();
+#if !FOURILL_UI_LAN_QA
 		if (Config.Additional.PetsEnabled) RegisterPetListeners();
         RegisterEventHandler<EventRoundStart>(OnAgentPatchRoundStart);
+#endif
 	}
 
 	public override void Unload(bool hotReload)
 	{
 		ShutdownHud();
         _hudUnconfirmedSlots.Clear();
+#if !FOURILL_UI_LAN_QA
 		try { RestoreAgentOverrides(); }
         catch (Exception error) { Logger.LogWarning(error, "Unable to restore agents before unload"); }
 		_gloveOverrides.Clear();
@@ -144,6 +157,7 @@ public partial class WeaponPaints : BasePlugin, IPluginConfig<WeaponPaintsConfig
 
 		VirtualFunctions.GiveNamedItemFunc.Unhook(OnGiveNamedItemPost, HookMode.Post);
 		_giveNamedItemHooked = false;
+#endif
 	}
 
 	public void OnConfigParsed(WeaponPaintsConfig config)
@@ -184,13 +198,18 @@ public partial class WeaponPaints : BasePlugin, IPluginConfig<WeaponPaintsConfig
 
 		Utility.Config = config;
 		Utility.ShowAd(ModuleVersion);
+#if !FOURILL_UI_LAN_QA
 		_ = ObserveAsync(async () => await Utility.CheckVersion(ModuleVersion, Logger));
+#endif
 	}
 
 	private bool _menusAndCommandsRegistered;
 
 	public override void OnAllPluginsLoaded(bool hotReload)
 	{
+#if FOURILL_UI_LAN_QA
+        _menusAndCommandsRegistered = true;
+#endif
         // Multiple queued file-watcher reload notifications can call this on the
         // same loaded instance. Re-registering adds duplicate chat callbacks.
         if (_menusAndCommandsRegistered) return;
