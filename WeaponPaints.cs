@@ -21,10 +21,12 @@ public partial class WeaponPaints : BasePlugin, IPluginConfig<WeaponPaintsConfig
     public override string ModuleAuthor => "Nereziel & daffyy";
 	public override string ModuleDescription => "Skin, gloves, agents and knife selector, standalone and web-based";
 	public override string ModuleName => "WeaponPaints";
-	public override string ModuleVersion => "3.3a-db7-skins3d.21-finishes.1";
+	public override string ModuleVersion => "3.3a-db7-skins3d.21-finishes.1-ui.1";
 
 	internal static long DataGeneration;
 
+    // Decide once on load. The plugin never changes the server policy.
+    private bool _equipmentEnabled;
     private static async Task ObserveAsync(Func<Task> action)
     {
         try { await action(); }
@@ -41,13 +43,20 @@ public partial class WeaponPaints : BasePlugin, IPluginConfig<WeaponPaintsConfig
             throw new InvalidOperationException("Temporary wardrobe database required");
         Interlocked.Increment(ref DataGeneration);
 #else
-        RegisterGraffiti();
-        foreach (var field in new[] { "m_AttributeManager", "m_nFallbackPaintKit", "m_nFallbackSeed", "m_flFallbackWear" })
-            if (Schema.GetSchemaOffset(nameof(CEconEntity), field) <= 0)
-                throw new InvalidOperationException("Missing econ refresh network field: " + field);
+        _equipmentEnabled = !CoreConfig.FollowCS2ServerGuidelines;
+        if (!_equipmentEnabled && !Config.PanoramaHud.Enabled)
+            throw new InvalidOperationException("WeaponPaints requires PanoramaHud.Enabled for storage-only mode.");
+        Logger.LogInformation("WeaponPaints mode: {Mode}", _equipmentEnabled ? "equipment" : "storage-only (server policy)");
         Interlocked.Increment(ref DataGeneration);
+        if (_equipmentEnabled)
+        {
+            foreach (var field in new[] { "m_AttributeManager", "m_nFallbackPaintKit", "m_nFallbackSeed", "m_flFallbackWear" })
+                if (Schema.GetSchemaOffset(nameof(CEconEntity), field) <= 0)
+                    throw new InvalidOperationException("Missing econ refresh network field: " + field);
+            RegisterGraffiti();
+        }
 
-		if (hotReload)
+        if (_equipmentEnabled && hotReload)
 		{
 			OnMapStart(string.Empty);
 			
@@ -123,10 +132,11 @@ public partial class WeaponPaints : BasePlugin, IPluginConfig<WeaponPaintsConfig
 		Utility.LoadPinsFromFile(ModuleDirectory + $"/data/collectibles_{_config.SkinsLanguage}.json", Logger);
 
 #if !FOURILL_UI_LAN_QA
-		RegisterListeners();
+        if (_equipmentEnabled) RegisterListeners();
 #endif
 		InitializeHud();
 #if !FOURILL_UI_LAN_QA
+        if (!_equipmentEnabled) return;
 		if (Config.Additional.PetsEnabled) RegisterPetListeners();
         RegisterEventHandler<EventRoundStart>(OnAgentPatchRoundStart);
 #endif
@@ -137,6 +147,7 @@ public partial class WeaponPaints : BasePlugin, IPluginConfig<WeaponPaintsConfig
 		ShutdownHud();
         _hudUnconfirmedSlots.Clear();
 #if !FOURILL_UI_LAN_QA
+        if (!_equipmentEnabled) return;
 		try { RestoreAgentOverrides(); }
         catch (Exception error) { Logger.LogWarning(error, "Unable to restore agents before unload"); }
 		_gloveOverrides.Clear();
@@ -198,7 +209,7 @@ public partial class WeaponPaints : BasePlugin, IPluginConfig<WeaponPaintsConfig
 
 		Utility.Config = config;
 		Utility.ShowAd(ModuleVersion);
-#if !FOURILL_UI_LAN_QA
+#if !FOURILL_UI_LAN_QA && !FOURILL_UI
 		_ = ObserveAsync(async () => await Utility.CheckVersion(ModuleVersion, Logger));
 #endif
 	}
@@ -218,7 +229,7 @@ public partial class WeaponPaints : BasePlugin, IPluginConfig<WeaponPaintsConfig
 			if (Config.PanoramaHud.Enabled)
 			{
 				RegisterHudMenuAliases();
-				RegisterCommands();
+                if (_equipmentEnabled) RegisterCommands();
 				_menusAndCommandsRegistered = true;
 				return;
 			}

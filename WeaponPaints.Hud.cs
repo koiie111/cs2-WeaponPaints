@@ -276,6 +276,12 @@ public partial class WeaponPaints
                 AddCommand($"css_{alias}", "Open WeaponPaints HUD", (player, _) => RouteHudAlias(player, section));
         }
         Register(Config.Additional.CommandSkinSelection, HudSection.Weapons);
+        if (!_equipmentEnabled)
+        {
+            Register(Config.Additional.CommandSkin, HudSection.Weapons);
+            Register(Config.Additional.CommandStattrak, HudSection.Weapons);
+            Register(Config.Additional.CommandRefresh, HudSection.Weapons);
+        }
         Register(Config.Additional.CommandKnife, HudSection.Knives);
         Register(Config.Additional.CommandGlove, HudSection.Gloves);
         Register(Config.Additional.CommandAgent, HudSection.Agents);
@@ -1368,6 +1374,15 @@ public partial class WeaponPaints
         }, token);
     }
 
+    private bool ShowStoredOnly(HudControllerSession session)
+    {
+        if (_equipmentEnabled) return false;
+        session.Message = new HudModalView("Выбор сохранён", "На этом сервере экипировка недоступна", ["Понятно"]);
+        session.FinishAfterMessage = true;
+        RenderHud(session);
+        return true;
+    }
+
     private void ApplyHudCosmetic(HudControllerSession session)
     {
         if (_hudCoordinator?.IsLive(session.Native) != true || !HudCanApply(session) || session.CosmeticChanges is not { Length: > 0 } changes
@@ -1415,6 +1430,7 @@ public partial class WeaponPaints
                     session.Message = null;
                     if (result == HudCosmeticResult.Saved)
                     {
+                        if (ShowStoredOnly(session)) return;
                         _hudUnconfirmedSlots.Mark(session.Native.Owner.SteamId, cosmetic: true);
                         session.RetryRefresh = () => StartHudRefresh(session);
                         StartHudRefresh(session); return;
@@ -1654,6 +1670,7 @@ public partial class WeaponPaints
                         session.FinishAfterMessage = true;
                         RenderHud(session);
 #else
+                        if (ShowStoredOnly(session)) return;
                         _hudUnconfirmedSlots.Mark(session.Native.Owner.SteamId, cosmetic: false);
                         session.RetryRefresh = custom?.Supported == true
                             ? () => ReconcileHudCustom(session, custom, refreshTargets)
@@ -1988,7 +2005,7 @@ public partial class WeaponPaints
 
     private bool HudKnownCustomEquipped(HudControllerSession session, string choice, Func<int, string, (bool Known, bool Supported, string? Model)> effective, int? teamOverride = null)
     {
-        if (session.Custom is not { } custom || Config.PanoramaHud.CustomWeaponsIntegration != "required"
+        if (!_equipmentEnabled || session.Custom is not { } custom || Config.PanoramaHud.CustomWeaponsIntegration != "required"
             || PlayerDataLoading.ContainsKey(session.Native.Owner.Slot) || _hudUnconfirmedSlots.IsUncertain(session.Native.Owner.SteamId)
             || _externalPlayerApplies.ContainsKey(session.Native.Owner.Slot) || _commandRefreshes.ContainsKey(session.Native.Owner.Slot)) return false;
         try
@@ -2004,6 +2021,7 @@ public partial class WeaponPaints
 
     private bool HudKnownEquipped(HudControllerSession session, HudCatalogItem item, Func<int, string, (bool Known, bool Supported, string? Model)> effective, int? teamOverride = null)
     {
+        if (!_equipmentEnabled) return false;
         var slot = session.Native.Owner.Slot;
         if (PlayerDataLoading.ContainsKey(slot) || _hudUnconfirmedSlots.IsUncertain(session.Native.Owner.SteamId)
             || _externalPlayerApplies.ContainsKey(slot) || _commandRefreshes.ContainsKey(slot)) return false;
