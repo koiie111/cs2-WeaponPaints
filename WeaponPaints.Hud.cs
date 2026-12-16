@@ -161,7 +161,15 @@ public partial class WeaponPaints
         }
 #if FOURILL_UI
         _unifiedLease = FourIll.UI.Contracts.Ui.RegisterWardrobe(OpenUnifiedCatalogue, EditUnifiedDraft,
-            Config.PanoramaHud.CollectionsEnabled);
+            Config.PanoramaHud.CollectionsEnabled, viewer =>
+                _hudSessions.TryGetValue(viewer.Slot, out var current) &&
+                current.Native.Owner.SteamId == viewer.SteamId && _hudCoordinator?.IsLive(current.Native) == true,
+            viewer => {
+                var current = Utilities.GetPlayerFromSlot(viewer.Slot);
+                return current is { IsValid:true, IsBot:false, PawnIsAlive:true, TeamNum:2 or 3 }
+                    && current.SteamID == viewer.SteamId && current.EntityHandle.Raw == viewer.Generation
+                    && RequestPlayerRefresh(current,false,fromHud:true);
+            });
 #endif
         AddCommand("css_whud", "Open WeaponPaints HUD", (player, _) => OpenHud(player));
         AddCommand("wp_hud_diag", "HUD diagnostics (server console)", (player, command) =>
@@ -229,7 +237,7 @@ public partial class WeaponPaints
         RegisterListener<Listeners.OnMapEnd>(ResetHud);
         RegisterListener<Listeners.OnClientDisconnect>(CloseHud);
         RegisterEventHandler<EventRoundStart>((_, _) => { ResetHud(); return HookResult.Continue; });
-        RegisterEventHandler<EventPlayerDeath>((e, _) => { if (e.Userid != null) CloseHud(e.Userid.Slot); return HookResult.Continue; });
+        // Account editing belongs to the controller across pawn changes.
         RegisterEventHandler<EventPlayerTeam>((e, _) => { if (e.Userid != null) CloseHud(e.Userid.Slot); return HookResult.Continue; });
     }
 
@@ -293,7 +301,6 @@ public partial class WeaponPaints
     private void OpenHud(CCSPlayerController? player, HudSection? destination = null)
     {
         if (player is not { IsValid: true, IsBot: false, IsHLTV: false } || player.SteamID == 0) return;
-        if (!player.PawnIsAlive) { player.PrintToChat(" [Скины] Меню доступно после возрождения."); return; }
         if (_hudSessions.TryGetValue(player.Slot, out var existing))
         {
             if (_hudCoordinator?.IsLive(existing.Native) == true)
@@ -660,9 +667,9 @@ public partial class WeaponPaints
         {
             session.GroupTitle = button switch
             {
-                "category_rifles" => "ВИНТОВКИ", "category_pistols" => "ПИСТОЛЕТЫ", "category_smg" => "ПИСТОЛЕТЫ-ПУЛЕМЁТЫ",
-                "category_shotguns" => "ДРОБОВИКИ", "category_snipers" => "СНАЙПЕРСКИЕ ВИНТОВКИ",
-                "category_heavy" => "ПУЛЕМЁТЫ", _ => "ZEUS"
+                "category_rifles" => "Винтовки", "category_pistols" => "Пистолеты", "category_smg" => "Пистолеты-пулемёты",
+                "category_shotguns" => "Дробовики", "category_snipers" => "Снайперские винтовки",
+                "category_heavy" => "Пулемёты", _ => "ZEUS"
             };
             intent = session.Browser.OpenWeaponGroup(group.ToHashSet());
         }
@@ -1758,7 +1765,7 @@ public partial class WeaponPaints
             if (System.Diagnostics.Stopwatch.GetElapsedTime(phaseStarted) >= timeout) { Completed(HudCustomRefreshOutcome.Deferred, timedOut: true); return; }
             var player = Utilities.GetPlayerFromSlot(session.Native.Owner.Slot);
             if (player == null || !session.Native.Owner.OwnsController(player.SteamID, player.EntityHandle.Raw)
-                || HudActiveCustomTarget(targets, player.TeamNum) is not { } target)
+                || !player.PawnIsAlive || HudActiveCustomTarget(targets, player.TeamNum) is not { } target)
             { Completed(HudCustomRefreshOutcome.Deferred); return; }
             attempts++;
             var delivered = false;
@@ -1857,6 +1864,10 @@ public partial class WeaponPaints
             var current = Utilities.GetPlayerFromSlot(session.Native.Owner.Slot);
             if (current == null || !session.Native.Owner.OwnsController(current.SteamID, current.EntityHandle.Raw))
             { Complete(HudRefreshOutcome.Deferred); return; }
+            // SQL has committed. Spawn/inventory handlers read the latest selection.
+            if (!current.PawnIsAlive || current.TeamNum is not (2 or 3) ||
+                current.PlayerPawn.Value is not { IsValid: true })
+            { Complete(HudRefreshOutcome.Deferred); return; }
             attempts++;
             var delivered = false;
             void Once(HudRefreshOutcome outcome)
@@ -1888,7 +1899,7 @@ public partial class WeaponPaints
     {
         if (_hudCoordinator?.IsLive(session.Native) != true) return;
         session.Native.Busy = false;
-        session.RefreshFailed = outcome != HudRefreshOutcome.Applied;
+        session.RefreshFailed = outcome == HudRefreshOutcome.Failed;
         if (!session.RefreshFailed)
         {
             UpdateHudInstalledArtwork(session);
@@ -1898,6 +1909,7 @@ public partial class WeaponPaints
         session.Message = new HudModalView("Настройки сохранены", outcome switch
         {
             HudRefreshOutcome.Applied => "Обновление завершено.",
+            HudRefreshOutcome.Deferred => "Выбор сохранён. Применится после возрождения или при получении предмета.",
             _ => "Настройки сохранены, но предмет не обновился."
         }, session.RefreshFailed ? ["Повторить обновление", "Закрыть"] : ["Понятно"]);
         RenderHud(session);
@@ -2111,9 +2123,9 @@ public partial class WeaponPaints
                 }).ToArray();
         var title = browser.Section switch
         {
-            HudSection.Weapons => "ОРУЖИЕ", HudSection.Knives => "НОЖИ", HudSection.Gloves => "ПЕРЧАТКИ",
-            HudSection.Agents => "АГЕНТЫ", HudSection.Music => "МУЗЫКА", HudSection.Pins => "ЗНАЧКИ",
-            HudSection.Graffiti => "ГРАФФИТИ", HudSection.Pet => "ПИТОМЕЦ", _ => ""
+            HudSection.Weapons => "Оружие", HudSection.Knives => "Ножи", HudSection.Gloves => "Перчатки",
+            HudSection.Agents => "Агенты", HudSection.Music => "Музыка", HudSection.Pins => "Значки",
+            HudSection.Graffiti => "Граффити", HudSection.Pet => "Питомец", _ => ""
         };
         if (browser.Section == HudSection.Weapons && browser.Level == HudBrowserLevel.Models && session.GroupTitle.Length != 0)
             title = session.GroupTitle;
@@ -2126,7 +2138,7 @@ public partial class WeaponPaints
             title = session.Editing ? (session.CustomTab && session.CustomChoice != null
                 && session.Custom?.Names.TryGetValue(session.CustomChoice, out var customTitle) == true ? customTitle : HudFinishName(heading))
                 : separator >= 0 ? heading.Name[..separator] : heading.Name;
-            if (session.Editing && session.Feature == HudFeatureKind.Pet) title = "ПИТОМЕЦ";
+            if (session.Editing && session.Feature == HudFeatureKind.Pet) title = "Питомец";
         }
         var revision = browser.Revision;
         HudHero? hero = null;
@@ -2261,7 +2273,7 @@ public partial class WeaponPaints
                 homeImages[group.Key["category_".Length..]] = new HudHomeArtwork(appearance.Item1 ?? fallback, appearance.Item1 == null ? null : appearance.Item2);
             }
         }
-        var view = new HudViewModel(screen, browser.Section, breadcrumb, title, "СТОРОНА  ·  " + (browser.Team switch { 2 => "T", 3 => "CT", _ => "ОБЕ" }),
+        var view = new HudViewModel(screen, browser.Section, breadcrumb, title, "Сторона  ·  " + (browser.Team switch { 2 => "T", 3 => "CT", _ => "Обе" }),
             cards, session.CustomTab && !session.Editing ? session.CustomPage : page?.Page ?? 0,
             session.CustomTab && !session.Editing ? Math.Max(1, (customOptions.Length + 9) / 10) : page?.Pages ?? 1,
             session.CustomTab && !session.Editing ? customOptions.Length : page?.Count ?? 0,

@@ -98,7 +98,18 @@ namespace WeaponPaints
 				return;
 			}
 
-			if (!HasChangedPaint(player, weaponDefIndex, out var weaponInfo) || weaponInfo == null)
+			var hasPaint = HasChangedPaint(player, weaponDefIndex, out var weaponInfo);
+            if (!isKnife && hasPaint && weaponInfo != null &&
+                (weaponInfo.Paint, weaponInfo.Nametag) is (3, "Nebula") or (2, "Bluegem") &&
+                WeaponDefindex.TryGetValue(weaponDefIndex, out var slotName))
+            {
+                try {
+                    if (Hud.HudCustomBridge.ControlsModel(player.Slot, player.SteamID, player.EntityHandle.Raw, player.TeamNum, slotName)) return;
+                }
+                catch (System.IO.FileNotFoundException) { }
+                catch (System.IO.FileLoadException) { }
+            }
+            if (!hasPaint || weaponInfo == null)
             {
                 if (!isKnife) return;
                 weaponInfo = new WeaponInfo { Paint = 0, Wear = 0.000001f };

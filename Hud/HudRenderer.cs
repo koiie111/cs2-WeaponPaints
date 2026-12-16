@@ -37,7 +37,7 @@ internal sealed class HudRenderer(HudLayoutContract contract)
             if (image == null) return;
             if (image.CustomIndex is { } customIndex)
             {
-                if (customIndex is < 0 or > 18) throw new InvalidDataException("Invalid custom art index");
+                if (customIndex is < 0 or > 50) throw new InvalidDataException("Invalid custom art index");
                 Class(panel, "art-custom-" + customIndex);
                 return;
             }

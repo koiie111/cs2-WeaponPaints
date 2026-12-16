@@ -53,7 +53,7 @@ public partial class WeaponPaints
     private bool OpenUnifiedCatalogue(Viewer viewer, string category, int team, int? id)
     {
         var player = Utilities.GetPlayerFromSlot(viewer.Slot);
-        if (player is not { IsValid: true, IsBot: false, PawnIsAlive: true } || player.SteamID != viewer.SteamId
+        if (player is not { IsValid: true, IsBot: false, IsHLTV: false } || player.SteamID != viewer.SteamId
             || _hudSessions.ContainsKey(viewer.Slot) || _hudCatalog == null || team is not (0 or 2 or 3)) return false;
         if (!Enum.TryParse<HudSection>(category, true, out var section)
             || !string.Equals(section.ToString(), category, StringComparison.OrdinalIgnoreCase)) return false;

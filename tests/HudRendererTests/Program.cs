@@ -22,7 +22,9 @@ while (customQueue.TryPeek(out var customWrite)) customQueue.Commit(customWrite)
 customQueue.Replace(renderer.Render(view)); var customChanges=new List<HudWrite>();
 while (customQueue.TryPeek(out var customWrite)) { customChanges.Add(customWrite); customQueue.Commit(customWrite); }
 Check(customChanges.Any(w=>w.Key==new HudWriteKey(false,"image_0","art-custom-18") && w.Value=="0"), "old custom art did not clear");
-try { renderer.Render(view with { Cards=[card with { Image=new HudImage(0,0,CustomIndex:19) }] }); throw new Exception("invalid custom art index accepted"); }
+var lastCustom = renderer.Render(view with { Cards=[card with { Image=new HudImage(0,0,CustomIndex:50) }] });
+Check(lastCustom.GetValueOrDefault(new(false,"image_0","art-custom-50"))=="1", "last custom knife art missing");
+try { renderer.Render(view with { Cards=[card with { Image=new HudImage(0,0,CustomIndex:51) }] }); throw new Exception("invalid custom art index accepted"); }
 catch (InvalidDataException) { }
 var preview = renderer.Render(view with { Cards=[card with { Equipped=false }], Hero=view.Hero! with { Title="Preview only" } });
 Check(preview.GetValueOrDefault(new(false,"item_0","selected")) != "1" && preview.Values.Contains("Preview only"), "preview must not acquire an equipped marker");

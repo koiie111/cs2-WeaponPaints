@@ -20,7 +20,7 @@ namespace CounterStrikeSharp.API.Core
   public Entity(uint raw) {EntityHandle=new(raw);All[raw]=this;}
  }
  public sealed class WeaponData {public gear_slot_t GearSlot=gear_slot_t.GEAR_SLOT_PISTOL;}
- public sealed class Item {public int ItemDefinitionIndex=4;}
+ public sealed class Item {public string CustomName=""; public int ItemDefinitionIndex=4;}
  public sealed class Attributes {public Item Item=new();}
  public sealed class CCSWeaponBase(CBasePlayerWeapon item)
  {
@@ -30,7 +30,7 @@ namespace CounterStrikeSharp.API.Core
  }
  public sealed class CBasePlayerWeapon:Entity
  {
-  private readonly CBasePlayerWeapon? _underlying;
+  public int FallbackPaintKit; private readonly CBasePlayerWeapon? _underlying;
   private CBasePlayerWeapon Self=>_underlying??this;
   public CHandle<CCSPlayerPawn> OwnerEntity=>Self._owner;
   private CHandle<CCSPlayerPawn> _owner=new(uint.MaxValue);
@@ -83,11 +83,13 @@ namespace WeaponPaints
  public partial class WeaponPaints
  {
   public bool _gBCommandsAllowed=true;public List<string> Logger=new();
-  private sealed record NativeWeapon(int ItemId);
+  private sealed record NativeWeapon(int ItemId, int Paint=0) { public (string Name,int Score) Econ => ("",0); }
   private readonly Dictionary<uint,NativeWeapon> _nativeWeapons=[];
   public void SeedNativeWeapon(uint handle,int itemId)=>_nativeWeapons[handle]=new(itemId);
   public int? NativeItem(uint handle)=>_nativeWeapons.GetValueOrDefault(handle)?.ItemId;
-  private bool UsesInventory(CCSPlayerController player,int index,bool knife)=>false;
+  public bool ReturnToInventory;
+  private bool HasWeaponOverride(CCSPlayerController player,CBasePlayerWeapon item)=>_nativeWeapons.ContainsKey(item.EntityHandle.Raw);
+  private bool UsesInventory(CCSPlayerController player,int index,bool knife)=>ReturnToInventory;
   private void RestoreNativeWeapon(CCSPlayerController player,CBasePlayerWeapon weapon){}
   private Dictionary<DeferredPlayer,uint> _holsteredWeapons=[];
   public Dictionary<int,long> PlayerDataLoading=[];

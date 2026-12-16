@@ -125,7 +125,10 @@ public partial class WeaponPaints
             if (knife && !Config.Additional.KnifeEnabled) continue;
             var index = (int)old.AttributeManager.Item.ItemDefinitionIndex;
             if (definitions != null && !definitions.Contains(index) && !(knife && definitions.Any(d => d is 42 or 59 || WeaponDefindex.TryGetValue(d,out var name) && (name.Contains("knife") || name.Contains("bayonet"))))) continue;
-            if (UsesInventory(player, index, knife))
+            var nativeOnly = UsesInventory(player, index, knife);
+            var resetComposite = nativeOnly && !knife && HasWeaponOverride(player, old) &&
+                (old.FallbackPaintKit, old.AttributeManager.Item.CustomName) is (3, "Nebula") or (2, "Bluegem");
+            if (nativeOnly && !resetComposite)
             {
                 if (!_nativeWeapons.ContainsKey(handle) && previousDefinitions.Contains(index))
                 {
@@ -143,7 +146,7 @@ public partial class WeaponPaints
             var hasPreference = GPlayerWeaponsInfo.TryGetValue(player.Slot,out var teams) && teams.TryGetValue(player.Team,out var items) && items.ContainsKey(index);
             // A row or knife choice can disappear from the newly loaded snapshot.
             // The old weapon still needs replacement to remove that override.
-            if (!hasPreference && !hasKnifeChoice && !previousDefinitions.Contains(index) && !(knife && definitions == null)) continue;
+            if (!resetComposite && !hasPreference && !hasKnifeChoice && !previousDefinitions.Contains(index) && !(knife && definitions == null)) continue;
             if (_retiringWeapons.Contains(handle)) { failedRetirement = true; continue; }
             var classname = "weapon_knife";
             if (!knife && !WeaponDefindex.TryGetValue(index,out classname)) continue;
@@ -226,7 +229,9 @@ public partial class WeaponPaints
                         acquisitions.Forget(plan.Handle); plans.RemoveAt(n); failedRetirement = true;
                         continue;
                     }
-                    if (plan.Original != null) _nativeWeapons[replacement.EntityHandle.Raw] = plan.Original;
+                    if (plan.Original is {} original &&
+                        (original.Paint, original.Econ.Name) is not ((3,"Nebula") or (2,"Bluegem")))
+                        _nativeWeapons[replacement.EntityHandle.Raw] = original;
                     GivePlayerWeaponSkin(current,replacement);
                     replacement.Clip1=plan.Clip1;replacement.Clip2=plan.Clip2;
                     var settings=replacement.As<CCSWeaponBase>();settings.BurstMode=plan.Burst;settings.SilencerOn=plan.Silencer;
