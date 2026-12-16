@@ -16,8 +16,7 @@ internal sealed class HudGameSurface(HudSurface surface, Func<long> mapGeneratio
     private CCSPlayerController? CurrentController(HudViewerStamp owner)
     {
         var player = Controller(owner);
-        return player != null && mapGeneration() == owner.MapGeneration && player.PawnIsAlive
-            && player.PlayerPawn.Raw == owner.Pawn ? player : null;
+        return player != null && mapGeneration() == owner.MapGeneration ? player : null;
     }
     public bool IsCurrent(HudViewerStamp owner) => CurrentController(owner) != null;
     public bool Write(HudViewerStamp owner, HudWrite write) => CurrentController(owner) is { } p && surface.Write(p, write);

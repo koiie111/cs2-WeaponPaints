@@ -142,7 +142,7 @@ public partial class WeaponPaints
     private void ChooseHudCraftTarget(HudControllerSession session, HudCollectionsSession state, HudCollectionsEntry entry)
     {
         var player = Utilities.GetPlayerFromSlot(session.Native.Owner.Slot);
-        var held = player?.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value;
+        var held = player is { IsValid: true, PawnIsAlive: true, TeamNum: 2 or 3 } ? player.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value : null;
         var heldDefinition = held is { IsValid: true } ? held.AttributeManager.Item.ItemDefinitionIndex : 0;
         var heldItem = _hudCatalog?.FindBase("weapons", heldDefinition);
         var source = _hudCatalog?.FindBase("weapons", entry.Definition)?.Name ?? "Оружие крафта";

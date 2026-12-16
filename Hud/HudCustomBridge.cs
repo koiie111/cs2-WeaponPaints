@@ -31,6 +31,13 @@ internal static class HudCustomBridge
         weapon is "weapon_bayonet" or "weapon_knife_t" || weapon.StartsWith("weapon_knife_", StringComparison.Ordinal)
             ? "weapon_knife" : weapon;
 
+    internal static bool ControlsModel(int slot, ulong steamId, uint controller, int team, string weapon)
+    {
+        if (team is not (2 or 3) || Get() is not HudBridgeRegistry bridge) return false;
+        return bridge.GetEffectiveSelection(new HudSelectionRequest(slot,steamId,controller,team,weapon))
+            is { Known:true, Supported:true, Model:{ Length:>0 } };
+    }
+
     internal static bool ControlsKnifeBase(int slot, ulong steamId, uint controller, int team)
     {
         if (team is not (2 or 3) || Get() is not HudBridgeRegistry bridge) return false;

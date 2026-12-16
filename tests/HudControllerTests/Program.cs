@@ -201,6 +201,11 @@ Check(Call(null,plugin.GetType(),"HudActiveCustomTarget",new[]{(Team:2,Model:"a"
 var outcomeType=plugin.GetType().GetNestedType("HudRefreshOutcome",flags)!;
 var retries=0;Set(liveSession,"RetryRefresh",(Action)(()=>{retries++;Set(liveNative,"Busy",true);}));
 Call(plugin,plugin.GetType(),"ShowHudSavedOutcome",liveSession,Enum.Parse(outcomeType,"Deferred"));
+Check(((string)Get(Get(liveSession,"Message")!,"Text")!).Contains("Применится после возрождения")
+    && !(bool)Get(liveSession,"RefreshFailed")! && Get(liveSession,"RetryRefresh")==null && (bool)Get(liveSession,"FinishAfterMessage")!,
+    "deferred save is acknowledged without a retry prompt");
+Set(liveSession,"RetryRefresh",(Action)(()=>{retries++;Set(liveNative,"Busy",true);}));
+Call(plugin,plugin.GetType(),"ShowHudSavedOutcome",liveSession,Enum.Parse(outcomeType,"Failed"));
 var refreshMessage=Get(liveSession,"Message")!;
 Check(((string)Get(refreshMessage,"Text")!).Contains("сохранены, но предмет не обновился") && (bool)Get(liveSession,"RefreshFailed")!,"committed refresh failure is shown without claiming a failed save");
 Call(plugin,plugin.GetType(),"RouteHudAliasSession",liveSession,agentsSection,true);
@@ -224,8 +229,8 @@ var finishIntent=Call(pagesBrowser,pagesBrowser.GetType(),"Select",0,Get(pagesBr
 for(int i=0;i<12;i++){var x=New(T("HudCatalogItem"));Set(x,"Id",i+20);Set(x,"Category","weapons");Set(x,"Definition",7);Set(x,"Name","AK-47 | Finish "+i);Set(x,"Kit",i+1);finishItems.SetValue(x,i);}
 var finishSelection=New(T("HudCatalogSelection"),(object)finishItems);Check((bool)Call(pagesBrowser,pagesBrowser.GetType(),"AcceptQuery",Get(finishIntent,"Revision"),finishSelection)!,"finish selection accepted");
 var chosen=finishItems.GetValue(0)!;Set(pagesSession,"Selected",chosen);var nextPage=Call(pagesBrowser,pagesBrowser.GetType(),"MovePage",1)!;
-Call(plugin,plugin.GetType(),"HandleHudIntent",pagesSession,nextPage);Check(ReferenceEquals(Get(pagesSession,"Selected"),chosen),"page change preserves selected preview");
-var newChoice=Call(pagesBrowser,pagesBrowser.GetType(),"Select",0,Get(pagesBrowser,"Revision"))!;Call(plugin,plugin.GetType(),"HandleHudIntent",pagesSession,newChoice);
+Call(plugin,plugin.GetType(),"HandleHudIntent",pagesSession,nextPage,null);Check(ReferenceEquals(Get(pagesSession,"Selected"),chosen),"page change preserves selected preview");
+var newChoice=Call(pagesBrowser,pagesBrowser.GetType(),"Select",0,Get(pagesBrowser,"Revision"))!;Call(plugin,plugin.GetType(),"HandleHudIntent",pagesSession,newChoice,null);
 Check(ReferenceEquals(Get(pagesSession,"Selected"),finishItems.GetValue(10)),"clicking another card changes selected preview");
 var sortIntent=Call(pagesBrowser,pagesBrowser.GetType(),"NextSort")!;Check((bool)Call(pagesBrowser,pagesBrowser.GetType(),"AcceptQuery",Get(sortIntent,"Revision"),finishSelection)!,"sorted selection accepted");
 Call(plugin,plugin.GetType(),"ReconcileHudPreview",pagesSession);Check(ReferenceEquals(Get(pagesSession,"Selected"),finishItems.GetValue(10)),"sort query preserves selected preview even off page");

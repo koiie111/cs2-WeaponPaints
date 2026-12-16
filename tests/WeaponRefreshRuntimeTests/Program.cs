@@ -3,13 +3,17 @@ using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 using WeaponPaints;
 static void Check(bool value,string message){if(!value)throw new Exception(message);}
-static (WeaponPaints.WeaponPaints, CCSPlayerController, List<bool>) Setup()
+static (WeaponPaints.WeaponPaints, CCSPlayerController, List<bool>) Setup(int paint=0,string name="")
 {
  Entity.All.Clear();Entity.ThrowOnResolve=0;Server.Frames.Clear();DeferredPlayer.ResolveThrows=false;
  var pawn=new CCSPlayerPawn(10);var player=new CCSPlayerController(20){Slot=1};DeferredPlayer.Current=player;
  var old=new CBasePlayerWeapon((uint)30);old.OwnerEntity.Raw=10;pawn.WeaponServices!.MyWeapons.Add(new CHandle<CBasePlayerWeapon>(30));
  var plugin=new WeaponPaints.WeaponPaints();plugin.GPlayerWeaponsInfo[1]=new(){{2,new(){{4,new object()}}}};
  plugin.SeedNativeWeapon(30,42);
+ if(paint!=0){
+    old.FallbackPaintKit=paint; old.AttributeManager.Item.CustomName=name;
+    plugin.ReturnToInventory=true;
+ }
  var completed=new List<bool>();plugin.Start(player,completed.Add);
  Server.One(); // Production ScheduleWeaponRefresh: retires old, schedules GiveRemoved.
  Server.One(); // Production GiveRemoved: gives exactly one unowned item.
@@ -42,5 +46,11 @@ static (WeaponPaints.WeaponPaints, CCSPlayerController, List<bool>) Setup()
 {
  var (plugin,player,done)=Setup();DeferredPlayer.ResolveThrows=true;plugin.Cancel();DeferredPlayer.ResolveThrows=false;Check(done.SequenceEqual([false]),"cleanup identity exception stranded completion");
 }
+foreach(var (kit,name) in new[]{(3,"Nebula"),(2,"Bluegem")}) {
+ var (plugin,player,done)=Setup(kit,name);var created=player.Created!;
+ created.OwnerEntity.Raw=10; Server.All();
+ Check(done.SequenceEqual([true]) && player.Gives==1 && plugin.NativeItem(created.EntityHandle.Raw)==42, "failed to restore "+name);
+}
+Console.WriteLine("PASS: reset Nebula and Bluegem with original inventory snapshot");
 Console.WriteLine("PASS: actual WeaponRefresh game-thread orchestration with fake boundary: delayed owner, timeout, foreign owner, identity cancellation, supersession and cleanup exception");
 
